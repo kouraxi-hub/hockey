@@ -1,0 +1,2439 @@
+```html
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>NEON AIR HOCKEY</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@600;800;900&family=Orbitron:wght@700;900&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-dark: #060b12;
+      --panel-bg: rgba(12, 20, 34, 0.96);
+      --border-subtle: rgba(148, 163, 184, 0.24);
+      --red-neon: #ff3b5c;
+      --red-glow: rgba(255, 59, 92, 0.5);
+      --blue-neon: #00d2ff;
+      --blue-glow: rgba(0, 210, 255, 0.5);
+      --gold-neon: #fbbf24;
+      --ad-height: 60px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background-color: var(--bg-dark);
+      color: #f8fafc;
+      font-family: 'Inter', sans-serif;
+      overflow: hidden;
+    }
+
+    /* 固定モバイル縦画面コンテナ（Xアプリ内ブラウザでもスクロール・ズレしない構成） */
+    #app-wrapper {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      height: 100vh;
+      height: 100dvh;
+      overflow: hidden;
+      position: relative;
+    }
+
+    /* 最上部 Y=0 固定：60px広告専用ゾーン */
+    #ad-zone {
+      width: 100%;
+      height: var(--ad-height);
+      min-height: var(--ad-height);
+      max-height: var(--ad-height);
+      background: #04070d;
+      border-bottom: 1px solid rgba(0, 210, 255, 0.22);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      z-index: 50;
+    }
+
+    .ad-placeholder {
+      width: 320px;
+      height: 50px;
+      border: 1px dashed rgba(148, 163, 184, 0.34);
+      border-radius: 6px;
+      background: rgba(15, 23, 42, 0.55);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 11px;
+      font-weight: 700;
+      color: rgba(148, 163, 184, 0.7);
+      letter-spacing: 0.05em;
+    }
+
+    /* アクシデント発生時の画面全体薄赤フラッシュエフェクト */
+    #screen-flash {
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(circle, rgba(255, 30, 66, 0.14) 25%, rgba(255, 20, 60, 0.52) 100%);
+      pointer-events: none;
+      opacity: 0;
+      z-index: 40;
+    }
+
+    #screen-flash.active {
+      animation: redAlertPulse 0.42s infinite alternate;
+    }
+
+    @keyframes redAlertPulse {
+      from { opacity: 0.35; }
+      to { opacity: 1; }
+    }
+
+    /* メインゲーム領域（max-width: 480px） */
+    #game-area {
+      flex: 1;
+      height: calc(100vh - var(--ad-height));
+      height: calc(100dvh - var(--ad-height));
+      max-height: calc(100dvh - var(--ad-height));
+      width: 100%;
+      max-width: 480px;
+      margin: 0 auto;
+      padding: 6px 12px calc(12px + env(safe-area-inset-bottom, 0px)) 12px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 6px;
+      overflow: hidden;
+      z-index: 10;
+    }
+
+    /* ヘッダー（タイトル・所持コイン・連勝STREAK/BEST・ミュート） */
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--panel-bg);
+      border: 1px solid var(--border-subtle);
+      border-radius: 12px;
+      padding: 6px 10px;
+      flex-shrink: 0;
+      gap: 4px;
+    }
+
+    .brand-title {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 12px;
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      background: linear-gradient(90deg, var(--red-neon), #ffffff, var(--blue-neon));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      white-space: nowrap;
+    }
+
+    .stats-group {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .stat-pill {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      background: rgba(6, 11, 18, 0.94);
+      border: 1px solid rgba(251, 191, 36, 0.42);
+      border-radius: 999px;
+      padding: 3px 8px;
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--gold-neon);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .streak-pill {
+      border-color: rgba(0, 210, 255, 0.42);
+      color: var(--blue-neon);
+    }
+
+    .best-tag {
+      color: #94a3b8;
+      font-size: 10px;
+      font-weight: 700;
+    }
+
+    .icon-btn {
+      background: rgba(30, 41, 59, 0.92);
+      border: 1px solid var(--border-subtle);
+      color: #f8fafc;
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .icon-btn:active {
+      transform: scale(0.92);
+    }
+
+    /* スコア・1分カウントダウンバー */
+    .scoreboard-bar {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 6px;
+      background: var(--panel-bg);
+      border: 1px solid var(--border-subtle);
+      border-radius: 12px;
+      padding: 5px 12px;
+      flex-shrink: 0;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    .scoreboard-bar.accident-mode {
+      border-color: rgba(255, 59, 92, 0.8);
+      box-shadow: 0 0 14px rgba(255, 59, 92, 0.32);
+    }
+
+    .side-badge {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 13px;
+      font-weight: 900;
+      letter-spacing: 0.04em;
+    }
+
+    .side-badge.red {
+      justify-content: flex-start;
+      color: var(--red-neon);
+      text-shadow: 0 0 10px var(--red-glow);
+    }
+
+    .side-badge.blue {
+      justify-content: flex-end;
+      color: var(--blue-neon);
+      text-shadow: 0 0 10px var(--blue-glow);
+    }
+
+    .center-hud {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: rgba(6, 11, 18, 0.94);
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+      padding: 3px 14px;
+      min-width: 118px;
+    }
+
+    .score-line {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 19px;
+      font-weight: 900;
+      line-height: 1.1;
+    }
+
+    .score-red { color: var(--red-neon); text-shadow: 0 0 10px var(--red-glow); }
+    .score-blue { color: var(--blue-neon); text-shadow: 0 0 10px var(--blue-glow); }
+    .score-sep { color: #64748b; font-size: 14px; }
+
+    .timer-line {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 12px;
+      font-weight: 800;
+      color: #e2e8f0;
+      letter-spacing: 0.06em;
+      margin-top: 2px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .timer-line.urgent {
+      color: var(--red-neon);
+      text-shadow: 0 0 8px var(--red-glow);
+      animation: pulseUrgent 0.55s infinite alternate;
+    }
+
+    @keyframes pulseUrgent {
+      from { opacity: 1; transform: scale(1); }
+      to { opacity: 0.42; transform: scale(1.06); }
+    }
+
+    /* アクシデント発生中の常時ステータスバー */
+    #live-accident-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: linear-gradient(90deg, rgba(255, 59, 92, 0.28), rgba(153, 27, 27, 0.48));
+      border: 1px solid var(--red-neon);
+      border-radius: 9px;
+      padding: 4px 10px;
+      font-size: 11px;
+      font-weight: 900;
+      color: #ffffff;
+      flex-shrink: 0;
+      box-shadow: 0 0 12px rgba(255, 59, 92, 0.28);
+    }
+
+    .double-badge {
+      background: var(--gold-neon);
+      color: #060b12;
+      padding: 2px 7px;
+      border-radius: 5px;
+      font-size: 10px;
+      font-weight: 900;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+    }
+
+    /* エアホッケー盤面Canvasコンテナ */
+    #canvas-container {
+      position: relative;
+      flex: 1;
+      min-height: 140px;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #040810;
+      border-radius: 16px;
+      border: 1px solid rgba(0, 210, 255, 0.28);
+      box-shadow: inset 0 0 28px rgba(0, 0, 0, 0.94);
+      overflow: hidden;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* 盤面オーバーレイ（警告バナー ＆ 試合結果） */
+    #overlay-banner {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: rgba(6, 11, 18, 0.85);
+      backdrop-filter: blur(5px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.18s ease;
+      padding: 16px;
+      text-align: center;
+      z-index: 20;
+    }
+
+    #overlay-banner.active {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    #overlay-banner.warning-theme {
+      background: rgba(65, 8, 20, 0.88);
+      border: 2px solid var(--red-neon);
+      box-shadow: inset 0 0 38px rgba(255, 59, 92, 0.58);
+    }
+
+    .warning-header {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 13px;
+      font-weight: 900;
+      letter-spacing: 0.14em;
+      color: #fca5a5;
+      background: rgba(255, 59, 92, 0.3);
+      border: 1px solid var(--red-neon);
+      padding: 3px 12px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+      animation: blinkFast 0.35s infinite alternate;
+    }
+
+    @keyframes blinkFast {
+      from { opacity: 0.65; transform: scale(0.98); }
+      to { opacity: 1; transform: scale(1.03); }
+    }
+
+    .overlay-title {
+      font-family: 'Orbitron', 'Inter', sans-serif;
+      font-size: 27px;
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      margin-bottom: 8px;
+      line-height: 1.2;
+    }
+
+    .overlay-sub {
+      font-size: 14px;
+      font-weight: 800;
+      color: #f8fafc;
+      line-height: 1.45;
+    }
+
+    .warning-double-pill {
+      margin-top: 10px;
+      background: linear-gradient(90deg, #f59e0b, #fbbf24);
+      color: #060b12;
+      font-size: 13px;
+      font-weight: 900;
+      padding: 5px 14px;
+      border-radius: 999px;
+      box-shadow: 0 0 16px rgba(251, 191, 36, 0.55);
+    }
+
+    /* 連勝ボーナス特別祝福バッジ */
+    .streak-bonus-pill {
+      margin-top: 10px;
+      background: linear-gradient(90deg, #fbbf24, #f59e0b, #fde047);
+      color: #060b12;
+      font-size: 13px;
+      font-weight: 900;
+      padding: 6px 15px;
+      border-radius: 999px;
+      box-shadow: 0 0 20px rgba(251, 191, 36, 0.75);
+      animation: popBonus 0.45s cubic-bezier(0.18, 0.89, 0.32, 1.28);
+    }
+
+    @keyframes popBonus {
+      0% { transform: scale(0.6); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
+    /* 下部コントロールパネル */
+    .control-panel {
+      background: var(--panel-bg);
+      border: 1px solid var(--border-subtle);
+      border-radius: 14px;
+      padding: 8px 10px;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .rule-hint {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 10.5px;
+      font-weight: 700;
+      color: #94a3b8;
+      padding: 0 2px;
+    }
+
+    .rule-hint span strong {
+      color: var(--gold-neon);
+    }
+
+    /* 2択予想ボタン行 */
+    .predict-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .predict-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 10px 6px;
+      border-radius: 11px;
+      border: 1.5px solid transparent;
+      cursor: pointer;
+      transition: transform 0.12s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+    }
+
+    .predict-btn:active:not(:disabled) {
+      transform: scale(0.96);
+    }
+
+    .predict-btn.red {
+      background: linear-gradient(135deg, rgba(255, 59, 92, 0.3), rgba(159, 18, 57, 0.45));
+      border-color: var(--red-neon);
+      box-shadow: 0 4px 14px rgba(255, 59, 92, 0.25);
+      color: #ffffff;
+    }
+
+    .predict-btn.blue {
+      background: linear-gradient(135deg, rgba(0, 210, 255, 0.28), rgba(3, 105, 161, 0.45));
+      border-color: var(--blue-neon);
+      box-shadow: 0 4px 14px rgba(0, 210, 255, 0.25);
+      color: #ffffff;
+    }
+
+    .predict-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+      box-shadow: none;
+    }
+
+    .predict-team {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 13px;
+      font-weight: 900;
+      letter-spacing: 0.04em;
+    }
+
+    .predict-sub {
+      font-size: 11.5px;
+      font-weight: 800;
+      margin-top: 2px;
+    }
+
+    /* 観戦中・リザルト中の操作行 */
+    .action-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .bet-status-box {
+      flex: 1;
+      background: rgba(6, 11, 18, 0.9);
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 12px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .speed-btn, .next-btn, .refill-btn {
+      padding: 9px 14px;
+      border-radius: 10px;
+      font-family: 'Orbitron', 'Inter', sans-serif;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: transform 0.12s ease;
+      white-space: nowrap;
+    }
+
+    .speed-btn {
+      background: rgba(30, 41, 59, 0.94);
+      border-color: var(--border-subtle);
+      color: #f8fafc;
+    }
+
+    .speed-btn.active {
+      background: rgba(251, 191, 36, 0.24);
+      border-color: var(--gold-neon);
+      color: var(--gold-neon);
+      box-shadow: 0 0 10px rgba(251, 191, 36, 0.28);
+    }
+
+    /* 勝利時専用：黒×白ハイコントラストXポストボタン */
+    #x-post-btn {
+      width: 100%;
+      min-height: 46px;
+      padding: 10px 14px;
+      border-radius: 11px;
+      background: #000000;
+      border: 2px solid #ffffff;
+      color: #ffffff;
+      font-family: 'Inter', sans-serif;
+      font-size: 14px;
+      font-weight: 900;
+      letter-spacing: 0.03em;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      cursor: pointer;
+      box-shadow: 0 4px 16px rgba(255, 255, 255, 0.22);
+      transition: transform 0.12s ease, background-color 0.15s ease;
+    }
+
+    #x-post-btn:active {
+      transform: scale(0.97);
+      background: #18181b;
+    }
+
+    .next-btn {
+      width: 100%;
+      padding: 11px;
+      background: linear-gradient(90deg, #10b981, #059669);
+      color: #ffffff;
+      font-size: 13px;
+      letter-spacing: 0.03em;
+      box-shadow: 0 4px 14px rgba(16, 185, 129, 0.35);
+    }
+
+    .next-btn:active, .refill-btn:active {
+      transform: scale(0.97);
+    }
+
+    .refill-btn {
+      width: 100%;
+      padding: 10px;
+      background: linear-gradient(90deg, #f59e0b, #d97706);
+      color: #ffffff;
+      font-size: 12px;
+      box-shadow: 0 4px 14px rgba(245, 158, 11, 0.35);
+    }
+
+    .hidden {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+  <!-- アクシデント発生時の薄赤フラッシュエフェクト -->
+  <div id="screen-flash"></div>
+
+  <div id="app-wrapper">
+    <!-- 最上部 Y=0 固定：60px広告専用ゾーン -->
+    <header id="ad-zone">
+      <div class="ad-placeholder">AD SPACE (320x50)</div>
+    </header>
+
+    <!-- メインゲーム領域 -->
+    <main id="game-area">
+      <!-- ヘッダー：タイトル・所持コイン・連勝STREAK/BEST・音ON/OFF -->
+      <div class="top-bar">
+        <div class="brand-title">NEON AIR HOCKEY</div>
+        <div class="stats-group">
+          <div class="stat-pill" title="所持コイン">
+            <span>🪙</span>
+            <span id="coins-display">10</span>
+          </div>
+          <div class="stat-pill streak-pill" title="現在の連勝 / 最高連勝">
+            <span>🔥</span>
+            <span id="streak-display">0</span>
+            <span class="best-tag">/ BEST <span id="best-streak-display">0</span></span>
+          </div>
+          <button id="mute-btn" class="icon-btn" aria-label="サウンド切替">🔊</button>
+        </div>
+      </div>
+
+      <!-- スコア・1分カウントダウンタイマーバー -->
+      <section id="scoreboard-bar" class="scoreboard-bar">
+        <div class="side-badge red">● RED</div>
+
+        <div class="center-hud">
+          <div class="score-line">
+            <span id="red-score" class="score-red">0</span>
+            <span class="score-sep">-</span>
+            <span id="blue-score" class="score-blue">0</span>
+          </div>
+          <div id="timer-display" class="timer-line">01:00</div>
+        </div>
+
+        <div class="side-badge blue">BLUE ●</div>
+      </section>
+
+      <!-- アクシデント発生中の常時ステータスバー -->
+      <div id="live-accident-bar" class="hidden">
+        <span id="live-accident-text">⚠️ プロ憑依</span>
+        <span class="double-badge">DOUBLE MATCH（的中+4 / 外れ-2）</span>
+      </div>
+
+      <!-- エアホッケー盤面Canvas -->
+      <div id="canvas-container">
+        <canvas id="hockey-canvas"></canvas>
+        <div id="overlay-banner">
+          <div id="warning-header" class="warning-header hidden">WARNING // ACCIDENT</div>
+          <div id="overlay-title" class="overlay-title">RED WINS!</div>
+          <div id="overlay-sub" class="overlay-sub">予想的中！ +2 COINS</div>
+          <div id="warning-double-pill" class="warning-double-pill hidden">DOUBLE MATCH（的中 +4 / 外れ -2）</div>
+          <div id="streak-bonus-pill" class="streak-bonus-pill hidden">🔥 5連勝達成ボーナス！ +5 COINS</div>
+        </div>
+      </div>
+
+      <!-- 下部コントロールパネル -->
+      <section class="control-panel">
+        <!-- フェーズ1：試合前の2択予想UI -->
+        <div id="ui-bet">
+          <div class="rule-hint" style="margin-bottom: 5px;">
+            <span>5連勝<strong>+5</strong> / 10連勝毎<strong>+50</strong></span>
+            <span>的中 <strong>+2</strong> ・ 外れ <strong>-1</strong> ・ 引分 <strong>±0</strong></span>
+          </div>
+          <div class="predict-row" id="predict-buttons">
+            <button id="bet-red-btn" class="predict-btn red">
+              <span class="predict-team">RED WIN</span>
+              <span class="predict-sub">赤の勝利を予想</span>
+            </button>
+            <button id="bet-blue-btn" class="predict-btn blue">
+              <span class="predict-team">BLUE WIN</span>
+              <span class="predict-sub">青の勝利を予想</span>
+            </button>
+          </div>
+          <button id="refill-btn" class="refill-btn hidden" style="margin-top: 6px;">
+            GAME OVER - 10 COINSからやり直す
+          </button>
+        </div>
+
+        <!-- フェーズ2：観戦中UI -->
+        <div id="ui-match" class="hidden">
+          <div class="action-row">
+            <div class="bet-status-box">
+              <span id="active-bet-team">● 赤の勝利を予想中</span>
+              <span id="active-bet-rate" style="color: var(--gold-neon); font-size: 11px;">的中 +2 / 外れ -1</span>
+            </div>
+            <button id="speed-btn" class="speed-btn">1x SPEED</button>
+          </div>
+        </div>
+
+        <!-- フェーズ3：決着・引き分け後のリザルト操作UI -->
+        <div id="ui-result" class="hidden" style="display: flex; flex-direction: column; gap: 7px;">
+          <!-- 勝利時のみ display: flex で確実に表示する専用Xポストボタン -->
+          <button id="x-post-btn" type="button">
+            <span>𝕏 今1連勝中をポスト</span>
+          </button>
+          <button id="next-match-btn" class="next-btn" type="button">NEXT MATCH ▶</button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    /**
+     * Web Audio API を使った効果音・警告サイレン生成エンジン
+     */
+    class SoundFX {
+      constructor() {
+        this.ctx = null;
+        this.muted = false;
+      }
+
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) this.ctx = new AudioCtx();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+      }
+
+      playTone(freq, type, duration, vol = 0.12, slideTo = null) {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+
+        try {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+          if (slideTo) {
+            osc.frequency.exponentialRampToValueAtTime(slideTo, this.ctx.currentTime + duration);
+          }
+          gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start();
+          osc.stop(this.ctx.currentTime + duration);
+        } catch (e) {
+          // ブラウザ再生制限時は安全に無視
+        }
+      }
+
+      hitWall() { this.playTone(290, 'triangle', 0.06, 0.08, 180); }
+      hitMallet() { this.playTone(540, 'sine', 0.08, 0.14, 820); }
+      rubberBounce() { this.playTone(360, 'sine', 0.12, 0.16, 940); }
+      powerSmash() { this.playTone(320, 'sawtooth', 0.14, 0.16, 980); }
+      tickUrgent() { this.playTone(880, 'sine', 0.05, 0.06); }
+
+      alarm() {
+        const pattern = [
+          { f1: 680, f2: 960, delay: 0 },
+          { f1: 680, f2: 960, delay: 340 },
+          { f1: 740, f2: 1080, delay: 680 }
+        ];
+        pattern.forEach((p) => {
+          setTimeout(() => this.playTone(p.f1, 'sawtooth', 0.28, 0.15, p.f2), p.delay);
+        });
+      }
+
+      goal() {
+        this.playTone(330, 'sawtooth', 0.15, 0.14, 440);
+        setTimeout(() => this.playTone(554, 'sawtooth', 0.24, 0.14, 660), 85);
+      }
+
+      win() {
+        [523.25, 659.25, 783.99, 1046.5].forEach((f, idx) => {
+          setTimeout(() => this.playTone(f, 'triangle', 0.22, 0.14), idx * 75);
+        });
+      }
+
+      streakMilestone() {
+        [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, idx) => {
+          setTimeout(() => this.playTone(f, 'sawtooth', 0.24, 0.15), idx * 65);
+        });
+      }
+
+      lose() {
+        this.playTone(240, 'sawtooth', 0.24, 0.12, 135);
+      }
+
+      draw() {
+        [440, 392, 440].forEach((f, idx) => {
+          setTimeout(() => this.playTone(f, 'triangle', 0.18, 0.11), idx * 110);
+        });
+      }
+
+      click() { this.playTone(700, 'sine', 0.04, 0.08); }
+    }
+
+    /**
+     * 全14種のシークレット戦法定義（レベル同様、画面上には一切表示しない）
+     */
+    const SECRET_TACTICS = [
+      'attack',        // アタックモード：攻撃あるのみ！
+      'super_attack',  // 超アタックモード：前線攻撃（ゴールが空きやすい）
+      'defense',       // ディフェンスモード：ゴール死守
+      'tricky',        // トリッキーモード：自陣の壁でパックをカンカンして相手を油断させてから攻撃
+      'elementary',    // モード小学生：少し考え込んでから元気いっぱいに打つ
+      'adult',         // モード大人：余裕のある構えだが急な強打や変則球に少し戸惑う
+      'bank_shot',     // バンクショット職人：壁反射の角度狙い
+      'feint_dance',   // フェイント揺さぶり：左右に揺さぶってから切り込む
+      'sniper',        // 一撃スナイパー：好機を待って鋭いコースへ一撃
+      'panic',         // パニック暴走：パック接近時に焦って大きく動く
+      'counter_trap',  // カウンター待ち伏せ：片側を空けて誘い込みカウンター
+      'festival',      // お祭りテンション：時間経過でスピード＆威力が盛り上がる
+      'eco_pro',       // 省エネ職人：無駄なくコースを塞ぐ効率重視
+      'gambler'        // ギャンブラー：超強打と超ゆる玉の極端な緩急
+    ];
+
+    /**
+     * 全14種のアクシデント定義
+     * - scope: 'SIDE'（赤/青どちらか） | 'TABLE'（ホッケー台） | 'PUCK'（ホッケー）
+     * - ホッケー台編・ホッケー編には「全体」を付けずアクシデント名のみを表示する
+     */
+    const ACCIDENTS = [
+      // --- 赤・青どちらか編（9種） ---
+      {
+        id: 'SLOW',
+        scope: 'SIDE',
+        name: '速度低下',
+        applyStats: (s) => { s.maxSpeed *= 0.5; }
+      },
+      {
+        id: 'FAST',
+        scope: 'SIDE',
+        name: '超加速',
+        applyStats: (s) => { s.maxSpeed *= 4.0; }
+      },
+      {
+        id: 'PRO',
+        scope: 'SIDE',
+        name: 'プロ憑依',
+        applyStats: (s) => {
+          s.effectiveSkill += 300;
+          s.maxSpeed = 940;
+          s.decisionInterval = 0.01;
+          s.maxError = 0;
+          s.baseSmashPower = 900;
+        }
+      },
+      {
+        id: 'SMALL',
+        scope: 'SIDE',
+        name: 'マレット縮小',
+        radiusScale: 0.6
+      },
+      {
+        id: 'GIANT',
+        scope: 'SIDE',
+        name: 'マレット巨大化',
+        radiusScale: 1.85
+      },
+      {
+        id: 'SLIP',
+        scope: 'SIDE',
+        name: '氷上スリップ',
+        isSlip: true
+      },
+      {
+        id: 'CLONE',
+        scope: 'SIDE',
+        name: '分身発生',
+        isClone: true
+      },
+      {
+        id: 'RUBBER_MALLET',
+        scope: 'SIDE',
+        name: 'マレットゴム化',
+        knockbackScale: 1.48
+      },
+      {
+        id: 'SPIN_MALLET',
+        scope: 'SIDE',
+        name: 'マレット回転',
+        isSpin: true,
+        knockbackScale: 1.35
+      },
+
+      // --- ホッケー台編（1種） ---
+      {
+        id: 'RUBBER_TABLE',
+        scope: 'TABLE',
+        name: 'ホッケー台ゴム膜',
+        wallBounceScale: 1.24
+      },
+
+      // --- ホッケー編（4種） ---
+      {
+        id: 'PUCK_LIGHT',
+        scope: 'PUCK',
+        name: 'ホッケー軽量化',
+        puckSpeedScale: 1.42
+      },
+      {
+        id: 'PUCK_HEAVY',
+        scope: 'PUCK',
+        name: 'ホッケー重量化',
+        puckSpeedScale: 0.68
+      },
+      {
+        id: 'PUCK_SMALL',
+        scope: 'PUCK',
+        name: 'ホッケー小型化',
+        puckRadiusScale: 0.65
+      },
+      {
+        id: 'PUCK_GIANT',
+        scope: 'PUCK',
+        name: 'ホッケー大型化',
+        puckRadiusScale: 1.72
+      }
+    ];
+
+    /**
+     * エアホッケー 観戦＆勝敗予想シミュレーション本体
+     */
+    class NeonAirHockeyGame {
+      constructor() {
+        this.canvas = document.getElementById('hockey-canvas');
+        this.ctx = this.canvas.getContext('2d');
+        this.container = document.getElementById('canvas-container');
+        this.sfx = new SoundFX();
+
+        // 論理テーブルサイズ（縦画面比率 360 x 540）
+        this.W = 360;
+        this.H = 540;
+        this.wallMargin = 6;
+        this.goalWidth = 136;
+        this.basePuckRadius = 13;
+        this.puckRadius = 13;
+        this.baseMalletRadius = 22;
+
+        // 四隅の角R（円弧バンパー）半径：46px
+        this.cornerRadius = 46;
+        // マレットの角進入制限クリアランス：72px
+        this.malletCornerClearance = 72;
+        // パックが角付近にあると判定し、AIがスペースを空ける距離：86px
+        this.cornerSpaceYieldRadius = 86;
+
+        // ゲームルール定数（制限時間 1分 = 60秒、アクシデント発生率 5回に1回 = 1/5）
+        this.matchDuration = 60;
+        this.accidentRate = 1 / 5;
+        this.shareUrl = 'https://kouraxi-hub.github.io/game-smh/';
+        this.bestStreakStorageKey = 'neon_air_hockey_best_streak_v1';
+
+        // プレイヤー状態
+        this.coins = 10;
+        this.currentStreak = 0;
+        this.bestStreak = this.loadBestStreak();
+        this.currentBetSide = null;
+        this.speedMultiplier = 1;
+
+        // 試合進行状態
+        this.state = 'BET';
+        this.timeRemaining = this.matchDuration;
+        this.lastUrgentSecond = -1;
+        this.warningTimer = 0;
+        this.hitstopTimer = 0;
+        this.pendingOutcome = null;
+        this.shakeTime = 0;
+        this.spinAngle = 0;
+
+        // アクシデント＆倍額マッチ状態
+        this.activeAccident = null;
+        this.isDoubleMatch = false;
+
+        // 非公開の内部実力（10〜95）＆非公開の戦法（14種から毎試合選出）
+        this.redSkill = 50;
+        this.blueSkill = 50;
+        this.redTactic = 'attack';
+        this.blueTactic = 'defense';
+
+        // スコア（1点先取サドンデス）
+        this.redScore = 0;
+        this.blueScore = 0;
+
+        // パック状態＆停滞検知トラッカー（ワープなし・自然な速度付与）
+        this.puck = { x: this.W / 2, y: this.H / 2, vx: 0, vy: 0, spin: 0, trail: [] };
+        this.dwellAnchor = { x: this.W / 2, y: this.H / 2, timer: 0 };
+        this.pinchTimer = 0;
+        this.impulseCooldown = 0;
+
+        // 両サイドの戦法＆速度連動コントローラー状態
+        this.redActor = this.createActorState(this.W / 2, 76);
+        this.blueActor = this.createActorState(this.W / 2, this.H - 76);
+
+        this.particles = [];
+
+        this.bindUI();
+        this.resizeCanvas();
+        window.addEventListener('resize', () => this.resizeCanvas());
+
+        this.setupNewMatch();
+        this.lastTime = performance.now();
+        requestAnimationFrame((t) => this.loop(t));
+      }
+
+      loadBestStreak() {
+        try {
+          const saved = parseInt(localStorage.getItem(this.bestStreakStorageKey) || '0', 10);
+          return Number.isFinite(saved) && saved > 0 ? saved : 0;
+        } catch (e) {
+          return 0;
+        }
+      }
+
+      saveBestStreak(val) {
+        try {
+          localStorage.setItem(this.bestStreakStorageKey, String(val));
+        } catch (e) {
+          // ストレージ無効環境は無視
+        }
+      }
+
+      /**
+       * 10〜95の振れ幅で極端な強弱・大差マッチも生まれる実力生成
+       */
+      generateWeightedExtremeSkill() {
+        const roll = Math.random();
+        if (roll < 0.35) {
+          return 85 + Math.floor(Math.random() * 11); // 85..95
+        } else if (roll < 0.70) {
+          return 10 + Math.floor(Math.random() * 16); // 10..25
+        }
+        return 30 + Math.floor(Math.random() * 46); // 30..75
+      }
+
+      pickRandomTactic(excludeTactic = null) {
+        const pool = excludeTactic
+          ? SECRET_TACTICS.filter((t) => t !== excludeTactic)
+          : SECRET_TACTICS;
+        return pool[Math.floor(Math.random() * pool.length)];
+      }
+
+      createActorState(x, y) {
+        return {
+          x,
+          y,
+          vx: 0,
+          vy: 0,
+          targetX: x,
+          targetY: y,
+          decisionTimer: 0,
+          errorOffset: 0,
+          modeState: 'NEUTRAL',
+          windupPhase: 0,
+          recoveryTimer: 0,
+          clankCount: 0,
+          thinkTimer: 0,
+          flusterTimer: 0,
+          gamblerHeavyNext: Math.random() < 0.5
+        };
+      }
+
+      resizeCanvas() {
+        const rect = this.container.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        this.canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+        this.canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+      }
+
+      bindUI() {
+        const muteBtn = document.getElementById('mute-btn');
+        muteBtn.addEventListener('click', () => {
+          this.sfx.muted = !this.sfx.muted;
+          muteBtn.textContent = this.sfx.muted ? '🔇' : '🔊';
+          if (!this.sfx.muted) this.sfx.click();
+        });
+
+        document.getElementById('bet-red-btn').addEventListener('click', () => this.startMatchWithPrediction('RED'));
+        document.getElementById('bet-blue-btn').addEventListener('click', () => this.startMatchWithPrediction('BLUE'));
+
+        document.getElementById('refill-btn').addEventListener('click', () => {
+          this.sfx.win();
+          this.coins = 10;
+          this.currentStreak = 0;
+          this.updateTopUI();
+          this.updateBetControls();
+        });
+
+        const speedBtn = document.getElementById('speed-btn');
+        speedBtn.addEventListener('click', () => {
+          this.sfx.click();
+          this.speedMultiplier = this.speedMultiplier === 1 ? 2 : 1;
+          speedBtn.textContent = `${this.speedMultiplier}x SPEED`;
+          speedBtn.classList.toggle('active', this.speedMultiplier === 2);
+        });
+
+        document.getElementById('x-post-btn').addEventListener('click', () => {
+          this.sfx.click();
+          this.shareWinStreakToX();
+        });
+
+        document.getElementById('next-match-btn').addEventListener('click', () => {
+          this.sfx.click();
+          this.setupNewMatch();
+        });
+      }
+
+      shareWinStreakToX() {
+        const isMilestone = this.currentStreak === 5 || (this.currentStreak > 0 && this.currentStreak % 10 === 0);
+        const streakLabel = isMilestone
+          ? `${this.currentStreak}連勝達成！`
+          : `現在${this.currentStreak}連勝中！`;
+        const postText = `NEON AIR HOCKEYで${streakLabel}（最高${this.bestStreak}連勝 / 所持コイン${this.coins}枚）🔥 #AIrホッケー\n${this.shareUrl}`;
+        const intentUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(postText)}`;
+        window.open(intentUrl, '_blank', 'noopener,noreferrer');
+      }
+
+      setupNewMatch() {
+        this.state = 'BET';
+        this.redScore = 0;
+        this.blueScore = 0;
+        this.timeRemaining = this.matchDuration;
+        this.lastUrgentSecond = -1;
+        this.currentBetSide = null;
+        this.pendingOutcome = null;
+        this.activeAccident = null;
+        this.isDoubleMatch = false;
+        this.puckRadius = this.basePuckRadius;
+
+        // 10〜95の実力値（非公開）と全14種からの戦法（非公開）を毎試合ランダム決定
+        this.redSkill = this.generateWeightedExtremeSkill();
+        this.blueSkill = this.generateWeightedExtremeSkill();
+        if (Math.abs(this.redSkill - this.blueSkill) < 18) {
+          if (Math.random() < 0.5) {
+            this.redSkill = Math.min(95, this.redSkill + 24);
+            this.blueSkill = Math.max(10, this.blueSkill - 22);
+          } else {
+            this.blueSkill = Math.min(95, this.blueSkill + 24);
+            this.redSkill = Math.max(10, this.redSkill - 22);
+          }
+        }
+
+        this.redTactic = this.pickRandomTactic();
+        this.blueTactic = this.pickRandomTactic(this.redTactic);
+
+        this.resetPositions(false);
+        this.particles = [];
+
+        document.getElementById('screen-flash').classList.remove('active');
+        document.getElementById('scoreboard-bar').classList.remove('accident-mode');
+        document.getElementById('live-accident-bar').classList.add('hidden');
+
+        const banner = document.getElementById('overlay-banner');
+        banner.classList.remove('active', 'warning-theme');
+        document.getElementById('warning-header').classList.add('hidden');
+        document.getElementById('warning-double-pill').classList.add('hidden');
+        document.getElementById('streak-bonus-pill').classList.add('hidden');
+
+        const xPostBtn = document.getElementById('x-post-btn');
+        xPostBtn.style.display = 'none';
+
+        document.getElementById('ui-bet').classList.remove('hidden');
+        document.getElementById('ui-match').classList.add('hidden');
+        document.getElementById('ui-result').classList.add('hidden');
+
+        this.updateTopUI();
+        this.updateTimerUI();
+        this.updateBetControls();
+      }
+
+      updateTopUI() {
+        document.getElementById('coins-display').textContent = this.coins;
+        document.getElementById('streak-display').textContent = this.currentStreak;
+        document.getElementById('best-streak-display').textContent = this.bestStreak;
+        document.getElementById('red-score').textContent = this.redScore;
+        document.getElementById('blue-score').textContent = this.blueScore;
+      }
+
+      updateTimerUI() {
+        const timerEl = document.getElementById('timer-display');
+        const totalSec = Math.max(0, Math.ceil(this.timeRemaining));
+        const mins = Math.floor(totalSec / 60);
+        const secs = totalSec % 60;
+        timerEl.textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+
+        if (this.state === 'PLAYING' && totalSec <= 10 && totalSec > 0) {
+          timerEl.classList.add('urgent');
+          if (totalSec !== this.lastUrgentSecond) {
+            this.sfx.tickUrgent();
+          }
+          this.lastUrgentSecond = totalSec;
+        } else {
+          timerEl.classList.remove('urgent');
+        }
+      }
+
+      updateBetControls() {
+        const refillBtn = document.getElementById('refill-btn');
+        const predictBtns = document.querySelectorAll('.predict-btn');
+
+        if (this.coins <= 0) {
+          refillBtn.classList.remove('hidden');
+          predictBtns.forEach((b) => (b.disabled = true));
+        } else {
+          refillBtn.classList.add('hidden');
+          predictBtns.forEach((b) => (b.disabled = false));
+        }
+      }
+
+      startMatchWithPrediction(side) {
+        if (this.state !== 'BET' || this.coins <= 0) return;
+
+        this.currentBetSide = side;
+
+        const teamLabel = document.getElementById('active-bet-team');
+        teamLabel.textContent = side === 'RED' ? '● 赤の勝利を予想中' : '● 青の勝利を予想中';
+        teamLabel.style.color = side === 'RED' ? 'var(--red-neon)' : 'var(--blue-neon)';
+
+        document.getElementById('ui-bet').classList.add('hidden');
+        document.getElementById('ui-match').classList.remove('hidden');
+
+        // 1/5（20%）確率でアクシデント発生＆倍額マッチ突入
+        if (Math.random() < this.accidentRate) {
+          this.triggerAccident();
+        } else {
+          this.sfx.click();
+          document.getElementById('active-bet-rate').textContent = '的中 +2 / 外れ -1';
+          this.state = 'PLAYING';
+          this.launchPuck(Math.random() < 0.5 ? 'RED' : 'BLUE');
+        }
+      }
+
+      triggerAccident() {
+        const chosen = ACCIDENTS[Math.floor(Math.random() * ACCIDENTS.length)];
+        const isSideScoped = chosen.scope === 'SIDE';
+        const targetSide = isSideScoped ? (Math.random() < 0.5 ? 'RED' : 'BLUE') : null;
+
+        this.activeAccident = {
+          side: targetSide,
+          def: chosen
+        };
+        this.isDoubleMatch = true;
+
+        if (chosen.puckRadiusScale) {
+          this.puckRadius = Math.round(this.basePuckRadius * chosen.puckRadiusScale);
+        } else {
+          this.puckRadius = this.basePuckRadius;
+        }
+
+        const shortLabel = isSideScoped
+          ? `${targetSide === 'RED' ? '赤' : '青'} ${chosen.name}`
+          : chosen.name;
+
+        this.sfx.alarm();
+        this.shakeTime = 0.45;
+        document.getElementById('screen-flash').classList.add('active');
+        document.getElementById('scoreboard-bar').classList.add('accident-mode');
+
+        const liveBar = document.getElementById('live-accident-bar');
+        liveBar.classList.remove('hidden');
+        document.getElementById('live-accident-text').textContent = `⚠️ ${shortLabel}`;
+        document.getElementById('active-bet-rate').textContent = '倍額的中 +4 / 外れ -2';
+
+        const banner = document.getElementById('overlay-banner');
+        const title = document.getElementById('overlay-title');
+        const sub = document.getElementById('overlay-sub');
+
+        banner.classList.add('active', 'warning-theme');
+        document.getElementById('warning-header').classList.remove('hidden');
+        document.getElementById('warning-double-pill').classList.remove('hidden');
+
+        title.textContent = shortLabel;
+        if (targetSide === 'RED') {
+          title.style.color = 'var(--red-neon)';
+        } else if (targetSide === 'BLUE') {
+          title.style.color = 'var(--blue-neon)';
+        } else {
+          title.style.color = 'var(--gold-neon)';
+        }
+        sub.textContent = '異常事態発生！試合レートが2倍になります';
+
+        this.state = 'WARNING';
+        this.warningTimer = 1.6;
+      }
+
+      getSideAccident(side) {
+        return (this.activeAccident && this.activeAccident.side === side) ? this.activeAccident.def : null;
+      }
+
+      getGlobalAccident() {
+        return (this.activeAccident && this.activeAccident.side === null) ? this.activeAccident.def : null;
+      }
+
+      getMalletRadius(side) {
+        const acc = this.getSideAccident(side);
+        if (acc && typeof acc.radiusScale === 'number') {
+          return Math.round(this.baseMalletRadius * acc.radiusScale);
+        }
+        return this.baseMalletRadius;
+      }
+
+      getActiveMallets(side) {
+        const actor = side === 'RED' ? this.redActor : this.blueActor;
+        const r = this.getMalletRadius(side);
+        const acc = this.getSideAccident(side);
+
+        if (acc && acc.isClone) {
+          const spread = 42;
+          const m1 = this.enforceMalletCornerLimit({ x: actor.x - spread, y: actor.y }, r, side);
+          const m2 = this.enforceMalletCornerLimit({ x: actor.x + spread, y: actor.y }, r, side);
+          return [
+            { x: m1.x, y: m1.y, radius: r },
+            { x: m2.x, y: m2.y, radius: r }
+          ];
+        }
+        return [{ x: actor.x, y: actor.y, radius: r }];
+      }
+
+      resetPositions(launch = true) {
+        this.puck.x = this.W / 2;
+        this.puck.y = this.H / 2;
+        this.puck.vx = 0;
+        this.puck.vy = 0;
+        this.puck.spin = 0;
+        this.puck.trail = [];
+
+        this.dwellAnchor = { x: this.W / 2, y: this.H / 2, timer: 0 };
+        this.pinchTimer = 0;
+        this.impulseCooldown = 0;
+
+        this.redActor = this.createActorState(this.W / 2, 76);
+        this.blueActor = this.createActorState(this.W / 2, this.H - 76);
+
+        if (launch) {
+          this.launchPuck(Math.random() < 0.5 ? 'RED' : 'BLUE');
+        }
+      }
+
+      launchPuck(towardSide) {
+        const signX = Math.random() < 0.5 ? -1 : 1;
+        const angle = signX * (0.30 + Math.random() * 0.42);
+        const globalAcc = this.getGlobalAccident();
+        const speedScale = (globalAcc && globalAcc.puckSpeedScale) ? globalAcc.puckSpeedScale : 1.0;
+        const speed = 445 * speedScale;
+        const dirY = towardSide === 'RED' ? -1 : 1;
+        this.puck.vx = Math.sin(angle) * speed;
+        this.puck.vy = Math.cos(angle) * speed * dirY;
+      }
+
+      spawnParticles(x, y, color, count = 12) {
+        for (let i = 0; i < count; i++) {
+          const ang = Math.random() * Math.PI * 2;
+          const spd = 60 + Math.random() * 220;
+          this.particles.push({
+            x,
+            y,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd,
+            life: 1.0,
+            decay: 2.3 + Math.random() * 1.4,
+            size: 2 + Math.random() * 3,
+            color
+          });
+        }
+      }
+
+      /**
+       * 四隅の角R（円弧バンパー）物理反射処理（テレポート完全ゼロ）
+       */
+      resolveCornerArcBumpers() {
+        const m = this.wallMargin;
+        const R = this.cornerRadius;
+        const arcs = [
+          { cx: m + R, cy: m + R, inCorner: (x, y) => x < m + R && y < m + R },
+          { cx: this.W - m - R, cy: m + R, inCorner: (x, y) => x > this.W - m - R && y < m + R },
+          { cx: m + R, cy: this.H - m - R, inCorner: (x, y) => x < m + R && y > this.H - m - R },
+          { cx: this.W - m - R, cy: this.H - m - R, inCorner: (x, y) => x > this.W - m - R && y > this.H - m - R }
+        ];
+
+        const maxAllowedDist = Math.max(12, R - this.puckRadius);
+        const globalAcc = this.getGlobalAccident();
+        const wallBounceScale = (globalAcc && globalAcc.wallBounceScale) ? globalAcc.wallBounceScale : 1.0;
+
+        for (const arc of arcs) {
+          if (!arc.inCorner(this.puck.x, this.puck.y)) continue;
+
+          const dx = this.puck.x - arc.cx;
+          const dy = this.puck.y - arc.cy;
+          const dist = Math.hypot(dx, dy);
+
+          if (dist > maxAllowedDist && dist > 0.001) {
+            const nx = -dx / dist;
+            const ny = -dy / dist;
+
+            this.puck.x = arc.cx - nx * maxAllowedDist;
+            this.puck.y = arc.cy - ny * maxAllowedDist;
+
+            const vn = this.puck.vx * nx + this.puck.vy * ny;
+            if (vn < 0) {
+              this.puck.vx -= 1.95 * vn * nx;
+              this.puck.vy -= 1.95 * vn * ny;
+            }
+
+            const spd = Math.min(980, Math.max(400, Math.hypot(this.puck.vx, this.puck.vy) * wallBounceScale));
+            this.puck.vx += nx * 76;
+            this.puck.vy += ny * 76;
+            const newSpd = Math.hypot(this.puck.vx, this.puck.vy) || 1;
+            this.puck.vx = (this.puck.vx / newSpd) * spd;
+            this.puck.vy = (this.puck.vy / newSpd) * spd;
+
+            this.normalizePuckAngles();
+            if (wallBounceScale > 1) this.sfx.rubberBounce();
+            else this.sfx.hitWall();
+            this.spawnParticles(this.puck.x - nx * this.puckRadius, this.puck.y - ny * this.puckRadius, '#a855f7', 5);
+            return true;
+          }
+        }
+        return false;
+      }
+
+      /**
+       * マレットの角進入制限（物理バリア）
+       */
+      enforceMalletCornerLimit(pos, malletRadius, side) {
+        const isTop = side === 'RED';
+        const minX = malletRadius + 10;
+        const maxX = this.W - malletRadius - 10;
+        const minY = isTop ? malletRadius + 16 : this.H / 2 + malletRadius + 16;
+        const maxY = isTop ? this.H / 2 - malletRadius - 16 : this.H - malletRadius - 16;
+
+        pos.x = Math.max(minX, Math.min(maxX, pos.x));
+        pos.y = Math.max(minY, Math.min(maxY, pos.y));
+
+        const corners = [
+          { cx: this.wallMargin, cy: this.wallMargin },
+          { cx: this.W - this.wallMargin, cy: this.wallMargin },
+          { cx: this.wallMargin, cy: this.H - this.wallMargin },
+          { cx: this.W - this.wallMargin, cy: this.H - this.wallMargin }
+        ];
+        const minClearance = this.malletCornerClearance + malletRadius * 0.25;
+
+        for (const c of corners) {
+          const dx = pos.x - c.cx;
+          const dy = pos.y - c.cy;
+          const dist = Math.hypot(dx, dy);
+          if (dist < minClearance && dist > 0.001) {
+            pos.x = c.cx + (dx / dist) * minClearance;
+            pos.y = c.cy + (dy / dist) * minClearance;
+          }
+        }
+
+        pos.x = Math.max(minX, Math.min(maxX, pos.x));
+        pos.y = Math.max(minY, Math.min(maxY, pos.y));
+        return pos;
+      }
+
+      isPuckNearCorner() {
+        const corners = [
+          { cx: this.wallMargin, cy: this.wallMargin },
+          { cx: this.W - this.wallMargin, cy: this.wallMargin },
+          { cx: this.wallMargin, cy: this.H - this.wallMargin },
+          { cx: this.W - this.wallMargin, cy: this.H - this.wallMargin }
+        ];
+        for (const c of corners) {
+          if (Math.hypot(this.puck.x - c.cx, this.puck.y - c.cy) < this.cornerSpaceYieldRadius) {
+            return true;
+          }
+        }
+        return false;
+      }
+
+      /**
+       * 挟み込み・停滞時の自然な斜めオープンレーン方向への速度ベクトル付与（ワープゼロ）
+       */
+      applyNaturalUnstickImpulse() {
+        if (this.impulseCooldown > 0) return;
+        this.impulseCooldown = 0.28;
+
+        const targetX = this.W / 2 + (Math.random() - 0.5) * 56;
+        const targetY = this.H / 2 + (Math.random() < 0.5 ? -44 : 44);
+        let dx = targetX - this.puck.x;
+        let dy = targetY - this.puck.y;
+        const dist = Math.hypot(dx, dy);
+
+        if (dist < 10) {
+          const dirX = Math.random() < 0.5 ? -1 : 1;
+          const dirY = Math.random() < 0.5 ? -1 : 1;
+          dx = dirX * 0.68;
+          dy = dirY * 0.73;
+        } else {
+          dx /= dist;
+          dy /= dist;
+        }
+
+        const ejectSpeed = 510;
+        this.puck.vx = dx * ejectSpeed;
+        this.puck.vy = dy * ejectSpeed;
+        this.normalizePuckAngles();
+
+        this.redActor.recoveryTimer = 0.25;
+        this.blueActor.recoveryTimer = 0.25;
+
+        this.dwellAnchor.timer = 0;
+        this.pinchTimer = 0;
+        this.sfx.hitMallet();
+        this.spawnParticles(this.puck.x, this.puck.y, '#fbbf24', 10);
+      }
+
+      /**
+       * 浅い水平・垂直ループを防止する最小角度保証
+       */
+      normalizePuckAngles() {
+        const spd = Math.hypot(this.puck.vx, this.puck.vy);
+        if (spd < 0.01) return;
+
+        const minVy = Math.max(152, spd * 0.35);
+        if (Math.abs(this.puck.vy) < minVy) {
+          const signY = this.puck.vy >= 0 ? 1 : -1;
+          const signX = this.puck.vx >= 0 ? 1 : -1;
+          const newVy = signY * minVy;
+          const remVx = Math.sqrt(Math.max(100, spd * spd - newVy * newVy));
+          this.puck.vy = newVy;
+          this.puck.vx = signX * remVx;
+        }
+
+        const minVx = Math.max(96, spd * 0.23);
+        if (Math.abs(this.puck.vx) < minVx) {
+          const signX = this.puck.vx !== 0 ? Math.sign(this.puck.vx) : (Math.random() < 0.5 ? 1 : -1);
+          const signY = this.puck.vy >= 0 ? 1 : -1;
+          const newVx = signX * minVx;
+          const remVy = Math.sqrt(Math.max(100, spd * spd - newVx * newVx));
+          this.puck.vx = newVx;
+          this.puck.vy = signY * remVy;
+        }
+      }
+
+      /**
+       * 全14種のシークレット戦法・実力10〜95・ジャイキリ・終盤サドンデス加速を反映したAI更新
+       */
+      updateActor(actor, skill, tactic, side, dt) {
+        const isTop = side === 'RED';
+        const opponent = isTop ? this.blueActor : this.redActor;
+        const oppSkill = isTop ? this.blueSkill : this.redSkill;
+        const acc = this.getSideAccident(side);
+        const globalAcc = this.getGlobalAccident();
+
+        const skillNorm = Math.max(0, Math.min(1, (skill - 10) / 85));
+        const isPro = acc && acc.id === 'PRO';
+
+        const elapsedRatio = 1 - Math.max(0, this.timeRemaining / this.matchDuration);
+        const isClutchMid = this.timeRemaining <= 30;
+        const isClutchFinal = this.timeRemaining <= 15;
+        const clutchBoost = isClutchFinal ? 1.24 : (isClutchMid ? 1.12 : 1.0);
+
+        let speedMult = 1.0;
+        let powerMult = 1.0;
+        let forwardBias = 0;
+        let intervalMult = 1.0;
+        let errorMult = 1.0;
+
+        switch (tactic) {
+          case 'attack':
+            speedMult = 1.12;
+            powerMult = 1.16;
+            forwardBias = 28;
+            break;
+          case 'super_attack':
+            speedMult = 1.22;
+            powerMult = 1.26;
+            forwardBias = 66;
+            break;
+          case 'defense':
+            speedMult = 1.04;
+            powerMult = 0.94;
+            forwardBias = -28;
+            break;
+          case 'tricky':
+            speedMult = 1.10;
+            powerMult = 1.15;
+            forwardBias = 12;
+            break;
+          case 'elementary':
+            speedMult = 0.96;
+            powerMult = 1.12;
+            forwardBias = 14;
+            errorMult = 1.25;
+            break;
+          case 'adult':
+            speedMult = 1.05;
+            powerMult = 1.04;
+            forwardBias = -6;
+            errorMult = 0.78;
+            break;
+          case 'bank_shot':
+            speedMult = 1.06;
+            powerMult = 1.14;
+            forwardBias = 8;
+            break;
+          case 'feint_dance':
+            speedMult = 1.16;
+            powerMult = 1.08;
+            forwardBias = 16;
+            break;
+          case 'sniper':
+            speedMult = 0.88;
+            powerMult = 1.34;
+            forwardBias = -12;
+            errorMult = 0.55;
+            break;
+          case 'panic':
+            speedMult = 1.32;
+            powerMult = 1.06;
+            forwardBias = 24;
+            errorMult = 1.45;
+            break;
+          case 'counter_trap':
+            speedMult = 1.14;
+            powerMult = 1.22;
+            forwardBias = -10;
+            break;
+          case 'festival':
+            speedMult = 0.92 + elapsedRatio * 0.42;
+            powerMult = 0.92 + elapsedRatio * 0.45;
+            forwardBias = -10 + elapsedRatio * 55;
+            break;
+          case 'eco_pro':
+            speedMult = 0.92;
+            powerMult = 0.96;
+            forwardBias = -18;
+            errorMult = 0.72;
+            break;
+          case 'gambler':
+            speedMult = 1.08;
+            powerMult = actor.gamblerHeavyNext ? 1.42 : 0.62;
+            forwardBias = actor.gamblerHeavyNext ? 26 : -14;
+            break;
+        }
+
+        const isRecklessRush =
+          !isPro &&
+          (tactic === 'super_attack' ||
+            (skill <= 28 && tactic !== 'defense' && tactic !== 'eco_pro') ||
+            (isClutchFinal && skill <= 68 && tactic !== 'defense'));
+
+        const stats = {
+          effectiveSkill: skill,
+          maxSpeed: (230 + skillNorm * 450) * clutchBoost * speedMult,
+          decisionInterval: Math.max(0.012, (0.145 - skillNorm * 0.125) * intervalMult),
+          maxError: Math.max(1, 44 * (1 - skillNorm * 0.9) * errorMult),
+          baseSmashPower: (465 + skillNorm * 325) * (isClutchFinal ? 1.12 : 1.0) * powerMult
+        };
+
+        if (acc && typeof acc.applyStats === 'function') {
+          acc.applyStats(stats);
+        }
+
+        if (!isPro && tactic === 'elementary' && actor.thinkTimer <= 0) {
+          const distPuck = Math.hypot(this.puck.x - actor.x, this.puck.y - actor.y);
+          const inMyHalfCheck = isTop ? this.puck.y < this.H * 0.5 : this.puck.y > this.H * 0.5;
+          if (inMyHalfCheck && distPuck < 92 && Math.random() < dt * 2.4) {
+            actor.thinkTimer = 0.22;
+          }
+        }
+        if (actor.thinkTimer > 0) {
+          actor.thinkTimer = Math.max(0, actor.thinkTimer - dt);
+        }
+
+        const puckSpeed = Math.hypot(this.puck.vx, this.puck.vy);
+        if (!isPro && tactic === 'adult' && puckSpeed > 680 && actor.flusterTimer <= 0 && Math.random() < dt * 3.0) {
+          actor.flusterTimer = 0.18;
+        }
+        if (actor.flusterTimer > 0) {
+          actor.flusterTimer = Math.max(0, actor.flusterTimer - dt);
+        }
+
+        const isSlip = acc && acc.isSlip;
+        const radius = this.getMalletRadius(side);
+
+        if (actor.recoveryTimer > 0) {
+          actor.recoveryTimer = Math.max(0, actor.recoveryTimer - dt);
+        }
+
+        const inMyHalf = isTop ? this.puck.y < this.H * 0.5 : this.puck.y > this.H * 0.5;
+        const movingTowardMe = isTop ? this.puck.vy < 0 : this.puck.vy > 0;
+        const puckInCorner = this.isPuckNearCorner();
+
+        actor.decisionTimer -= dt;
+        if (actor.decisionTimer <= 0) {
+          actor.decisionTimer = stats.decisionInterval + (isPro ? 0 : Math.random() * 0.024);
+          actor.errorOffset = (Math.random() - 0.5) * 2 * stats.maxError;
+
+          if (!isPro && tactic === 'tricky' && inMyHalf && actor.clankCount < 2) {
+            const sideSign = actor.clankCount % 2 === 0 ? -1 : 1;
+            const wallAimX = sideSign < 0 ? 34 : this.W - 34;
+            const clankY = isTop ? Math.max(54, Math.min(185, this.puck.y)) : Math.min(this.H - 54, Math.max(this.H - 185, this.puck.y));
+            actor.targetX = wallAimX;
+            actor.targetY = clankY;
+          } else if (actor.recoveryTimer > 0 || puckInCorner) {
+            actor.modeState = 'YIELD_CORNER_SPACE';
+            const swayX = Math.sin(performance.now() * 0.0042 + (isTop ? 0 : 1.5)) * 22;
+            const baseY = isTop ? 98 : this.H - 98;
+            actor.targetX = this.W / 2 + swayX;
+            actor.targetY = baseY + (isTop ? forwardBias * 0.25 : -forwardBias * 0.25);
+          } else if (isRecklessRush) {
+            actor.modeState = 'RECKLESS_RUSH';
+            if (inMyHalf) {
+              actor.targetX = this.puck.x + actor.errorOffset * 0.85;
+              actor.targetY = this.puck.y + (isTop ? 16 : -16);
+            } else {
+              actor.targetX = this.puck.x * 0.78 + (this.W / 2) * 0.22 + actor.errorOffset;
+              actor.targetY = isTop ? (this.H / 2 - radius - 18) : (this.H / 2 + radius + 18);
+            }
+          } else if (inMyHalf) {
+            if (movingTowardMe && puckSpeed > 525 && !isClutchFinal) {
+              actor.modeState = 'HIGH_SPEED_BLOCK';
+              const defendY = isTop ? Math.max(48, 58 - forwardBias * 0.2) : Math.min(this.H - 48, this.H - 58 + forwardBias * 0.2);
+              const timeToDefend = Math.abs((defendY - this.puck.y) / (this.puck.vy || 1));
+              let interceptX = this.puck.x + this.puck.vx * Math.min(timeToDefend, 0.5);
+              if (interceptX < this.puckRadius + 8) interceptX = 2 * (this.puckRadius + 8) - interceptX;
+              if (interceptX > this.W - this.puckRadius - 8) interceptX = 2 * (this.W - this.puckRadius - 8) - interceptX;
+
+              actor.targetX = interceptX + actor.errorOffset * 0.6;
+              actor.targetY = defendY;
+            } else if (puckSpeed < 355 || tactic === 'attack') {
+              actor.modeState = 'WINDUP_SMASH';
+              const distToPuck = Math.hypot(this.puck.x - actor.x, this.puck.y - actor.y);
+              if (distToPuck > 68 && actor.windupPhase === 0) {
+                actor.windupPhase = 1;
+              }
+              if (actor.windupPhase === 1 && distToPuck > 52) {
+                actor.targetX = this.puck.x + actor.errorOffset * 0.5;
+                actor.targetY = isTop ? Math.max(50, this.puck.y - 42) : Math.min(this.H - 50, this.puck.y + 42);
+                if (Math.abs(actor.y - actor.targetY) < 12) {
+                  actor.windupPhase = 2;
+                }
+              } else {
+                actor.windupPhase = 0;
+                actor.targetX = this.puck.x + actor.errorOffset * 0.5;
+                actor.targetY = this.puck.y + (isTop ? 6 : -6);
+              }
+            } else {
+              actor.modeState = 'COUNTER_CUT';
+              const oppOnLeft = opponent.x < this.W / 2;
+              const hitSideOffset = oppOnLeft ? -7 : 7;
+              actor.targetX = this.puck.x + hitSideOffset + actor.errorOffset * 0.65;
+              actor.targetY = this.puck.y + (isTop ? -4 : 4);
+            }
+          } else if (movingTowardMe) {
+            actor.modeState = 'PREDICT_GUARD';
+            const baseGuardY = isClutchFinal ? 124 : (isClutchMid ? 98 : 78);
+            const guardY = isTop
+              ? Math.max(46, Math.min(this.H / 2 - 28, baseGuardY + forwardBias * 0.45))
+              : Math.min(this.H - 46, Math.max(this.H / 2 + 28, this.H - baseGuardY - forwardBias * 0.45));
+            const timeToReach = Math.abs((guardY - this.puck.y) / (this.puck.vy || 1));
+            let predX = this.puck.x + this.puck.vx * Math.min(timeToReach, 0.85);
+            if (predX < this.puckRadius + 6) predX = 2 * (this.puckRadius + 6) - predX;
+            if (predX > this.W - this.puckRadius - 6) predX = 2 * (this.W - this.puckRadius - 6) - predX;
+
+            if (tactic === 'counter_trap') {
+              predX += (predX < this.W / 2 ? -18 : 18);
+            }
+
+            actor.targetX = predX + actor.errorOffset;
+            actor.targetY = guardY;
+          } else {
+            actor.modeState = 'FEINT_IDLE';
+            const feintAmp = tactic === 'feint_dance' ? 68 : (tactic === 'panic' ? 64 : (isClutchMid ? 46 : 34));
+            const feintFreq = tactic === 'feint_dance' ? 0.011 : (tactic === 'panic' ? 0.014 : 0.0045);
+            const sway = Math.sin(performance.now() * feintFreq + (isTop ? 0 : 1.7)) * feintAmp;
+            const idleBaseY = isClutchFinal ? 116 : (isClutchMid ? 92 : 74);
+            const idleY = isTop
+              ? Math.max(46, Math.min(this.H / 2 - 28, idleBaseY + forwardBias * 0.45))
+              : Math.min(this.H - 46, Math.max(this.H / 2 + 28, this.H - idleBaseY - forwardBias * 0.45));
+            actor.targetX = this.W / 2 + sway;
+            actor.targetY = idleY;
+          }
+        }
+
+        const clampedTarget = this.enforceMalletCornerLimit({ x: actor.targetX, y: actor.targetY }, radius, side);
+        actor.targetX = clampedTarget.x;
+        actor.targetY = clampedTarget.y;
+
+        const pauseScale = (actor.thinkTimer > 0 || actor.flusterTimer > 0) ? 0.15 : 1.0;
+
+        const dx = actor.targetX - actor.x;
+        const dy = actor.targetY - actor.y;
+        const dist = Math.hypot(dx, dy);
+
+        if (isSlip) {
+          const accel = 1150 * pauseScale;
+          if (dist > 2) {
+            actor.vx += (dx / dist) * accel * dt;
+            actor.vy += (dy / dist) * accel * dt;
+          }
+          actor.vx *= Math.pow(0.92, dt * 60);
+          actor.vy *= Math.pow(0.92, dt * 60);
+
+          const curSpd = Math.hypot(actor.vx, actor.vy);
+          const slipMax = stats.maxSpeed * 1.45;
+          if (curSpd > slipMax) {
+            actor.vx = (actor.vx / curSpd) * slipMax;
+            actor.vy = (actor.vy / curSpd) * slipMax;
+          }
+
+          actor.x += actor.vx * dt;
+          actor.y += actor.vy * dt;
+        } else {
+          if (dist > 1) {
+            const moveStep = Math.min(dist, stats.maxSpeed * pauseScale * dt);
+            actor.vx = (dx / dist) * (moveStep / dt);
+            actor.vy = (dy / dist) * (moveStep / dt);
+            actor.x += (dx / dist) * moveStep;
+            actor.y += (dy / dist) * moveStep;
+          } else {
+            actor.vx = 0;
+            actor.vy = 0;
+          }
+        }
+
+        this.enforceMalletCornerLimit(actor, radius, side);
+
+        // パックとの物理衝突＆打ち返し処理
+        const mallets = this.getActiveMallets(side);
+        for (const m of mallets) {
+          const pdx = this.puck.x - m.x;
+          const pdy = this.puck.y - m.y;
+          const pDist = Math.hypot(pdx, pdy);
+          const minDist = this.puckRadius + m.radius;
+
+          if (pDist < minDist && pDist > 0.001) {
+            const nx = pdx / pDist;
+            const ny = pdy / pDist;
+
+            this.puck.x = m.x + nx * (minDist + 1);
+            this.puck.y = m.y + ny * (minDist + 1);
+
+            const goalY = isTop ? this.H : 0;
+            const oppOnLeft = opponent.x < this.W / 2;
+
+            // ジャイアントキリング判定：格下（差が25以上）がたまに鋭角の奇跡ショットを放つ
+            const isUnderdog = (oppSkill - skill) >= 25 && !isPro;
+            const miracleShot = isUnderdog && Math.random() < 0.24;
+
+            let useBankShot = tactic === 'bank_shot' || (!isPro && !isRecklessRush && Math.random() < (0.24 + skillNorm * 0.26) * (isClutchMid ? 1.25 : 1.0));
+            let aimX;
+
+            if (miracleShot) {
+              aimX = oppOnLeft ? (this.W / 2 + this.goalWidth * 0.45) : (this.W / 2 - this.goalWidth * 0.45);
+              useBankShot = false;
+            } else if (tactic === 'tricky' && inMyHalf && actor.clankCount < 2) {
+              actor.clankCount += 1;
+              aimX = this.puck.x < this.W / 2 ? 10 : this.W - 10;
+              useBankShot = true;
+            } else if (useBankShot) {
+              aimX = oppOnLeft ? this.W - 16 : 16;
+            } else {
+              const openLaneX = oppOnLeft ? this.W / 2 + this.goalWidth * 0.30 : this.W / 2 - this.goalWidth * 0.30;
+              const spread = isPro ? 8 : (54 - skillNorm * 34);
+              aimX = openLaneX + (Math.random() - 0.5) * spread;
+            }
+
+            const targetAimY = useBankShot ? this.H * 0.5 : goalY;
+            const toGoalDx = aimX - this.puck.x;
+            const toGoalDy = targetAimY - this.puck.y;
+            const toGoalLen = Math.hypot(toGoalDx, toGoalDy) || 1;
+
+            const blend = isPro ? 0.86 : (miracleShot ? 0.82 : (0.36 + skillNorm * 0.45));
+            let dirX = nx * (1 - blend) + (toGoalDx / toGoalLen) * blend;
+            let dirY = ny * (1 - blend) + (toGoalDy / toGoalLen) * blend;
+
+            if (acc && acc.isSpin) {
+              const spinSign = isTop ? 1 : -1;
+              this.puck.spin = spinSign * 420;
+              dirX += (Math.random() < 0.5 ? -0.35 : 0.35);
+            }
+
+            const dLen = Math.hypot(dirX, dirY) || 1;
+            dirX /= dLen;
+            dirY /= dLen;
+
+            let shotPower = stats.baseSmashPower;
+            if (tactic === 'gambler') {
+              shotPower = actor.gamblerHeavyNext ? 880 : 370;
+              actor.gamblerHeavyNext = !actor.gamblerHeavyNext;
+            } else if (miracleShot) {
+              shotPower = 860;
+            } else if (actor.modeState === 'HIGH_SPEED_BLOCK') {
+              shotPower = Math.max(435, stats.baseSmashPower * 0.86);
+            } else if (actor.modeState === 'WINDUP_SMASH' || actor.modeState === 'RECKLESS_RUSH') {
+              shotPower = Math.min(930, stats.baseSmashPower * 1.25);
+            }
+
+            const knockbackScale = (acc && acc.knockbackScale) ? acc.knockbackScale : 1.0;
+            const puckSpeedScale = (globalAcc && globalAcc.puckSpeedScale) ? globalAcc.puckSpeedScale : 1.0;
+            shotPower *= knockbackScale * puckSpeedScale;
+
+            const currentSpd = Math.hypot(this.puck.vx, this.puck.vy);
+            const maxCap = Math.max(980, 980 * puckSpeedScale);
+            const newSpd = tactic === 'gambler'
+              ? Math.min(maxCap, Math.max(365, shotPower))
+              : Math.min(maxCap, Math.max(shotPower, currentSpd * 1.05));
+
+            this.puck.vx = dirX * newSpd;
+            this.puck.vy = dirY * newSpd;
+
+            this.normalizePuckAngles();
+
+            actor.recoveryTimer = isRecklessRush ? 0.04 : 0.15;
+
+            if (knockbackScale > 1) {
+              this.sfx.rubberBounce();
+            } else if (isPro || miracleShot || actor.modeState === 'WINDUP_SMASH') {
+              this.sfx.powerSmash();
+            } else {
+              this.sfx.hitMallet();
+            }
+
+            this.spawnParticles(
+              this.puck.x - nx * this.puckRadius,
+              this.puck.y - ny * this.puckRadius,
+              miracleShot ? '#fbbf24' : (isTop ? '#ff3b5c' : '#00d2ff'),
+              miracleShot ? 18 : 12
+            );
+            break;
+          }
+        }
+
+        if (!inMyHalf && actor.clankCount > 0) {
+          actor.clankCount = 0;
+        }
+      }
+
+      stepPhysics(dt, rawDt) {
+        this.spinAngle += rawDt * 12;
+        if (this.shakeTime > 0) this.shakeTime = Math.max(0, this.shakeTime - rawDt);
+        if (this.impulseCooldown > 0) this.impulseCooldown = Math.max(0, this.impulseCooldown - dt);
+
+        for (let i = this.particles.length - 1; i >= 0; i--) {
+          const p = this.particles[i];
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.life -= p.decay * dt;
+          if (p.life <= 0) this.particles.splice(i, 1);
+        }
+
+        if (this.state === 'WARNING') {
+          this.warningTimer -= rawDt;
+          if (this.warningTimer <= 0) {
+            document.getElementById('screen-flash').classList.remove('active');
+            const banner = document.getElementById('overlay-banner');
+            banner.classList.remove('active', 'warning-theme');
+            document.getElementById('warning-header').classList.add('hidden');
+            document.getElementById('warning-double-pill').classList.add('hidden');
+
+            this.state = 'PLAYING';
+            this.launchPuck(Math.random() < 0.5 ? 'RED' : 'BLUE');
+          }
+          return;
+        }
+
+        if (this.state === 'HITSTOP') {
+          this.hitstopTimer -= rawDt;
+          if (this.hitstopTimer <= 0) {
+            this.finishMatch(this.pendingOutcome);
+          }
+          return;
+        }
+
+        if (this.state === 'PLAYING') {
+          this.timeRemaining -= dt;
+          this.updateTimerUI();
+
+          if (this.timeRemaining <= 0) {
+            this.timeRemaining = 0;
+            this.updateTimerUI();
+            this.finishMatch('DRAW');
+            return;
+          }
+        }
+
+        if (this.state !== 'PLAYING') return;
+
+        this.puck.trail.push({ x: this.puck.x, y: this.puck.y });
+        if (this.puck.trail.length > 12) this.puck.trail.shift();
+
+        // 挟み込み・停滞検知（0.22秒以上狭い範囲に留まったら自然な斜め速度ベクトルだけを付与）
+        const distFromAnchor = Math.hypot(this.puck.x - this.dwellAnchor.x, this.puck.y - this.dwellAnchor.y);
+        if (distFromAnchor <= 38) {
+          this.dwellAnchor.timer += dt;
+          if (this.dwellAnchor.timer >= 0.22) {
+            this.applyNaturalUnstickImpulse();
+          }
+        } else {
+          this.dwellAnchor.x = this.puck.x;
+          this.dwellAnchor.y = this.puck.y;
+          this.dwellAnchor.timer = 0;
+        }
+
+        // センターライン付近での両マレット挟み込み検知（0.22秒以上）
+        const nearCenterLine = Math.abs(this.puck.y - this.H / 2) < 38;
+        const redClose = Math.hypot(this.redActor.x - this.puck.x, this.redActor.y - this.puck.y) < this.getMalletRadius('RED') + this.puckRadius + 14;
+        const blueClose = Math.hypot(this.blueActor.x - this.puck.x, this.blueActor.y - this.puck.y) < this.getMalletRadius('BLUE') + this.puckRadius + 14;
+        if (nearCenterLine && redClose && blueClose) {
+          this.pinchTimer += dt;
+          if (this.pinchTimer >= 0.22) {
+            this.applyNaturalUnstickImpulse();
+          }
+        } else {
+          this.pinchTimer = 0;
+        }
+
+        // 両サイド更新
+        this.updateActor(this.redActor, this.redSkill, this.redTactic, 'RED', dt);
+        this.updateActor(this.blueActor, this.blueSkill, this.blueTactic, 'BLUE', dt);
+
+        // パック物理更新（サブステップ）
+        const steps = 3;
+        const subDt = dt / steps;
+        const m = this.wallMargin;
+        const goalLeft = (this.W - this.goalWidth) / 2;
+        const goalRight = (this.W + this.goalWidth) / 2;
+
+        const globalAcc = this.getGlobalAccident();
+        const puckSpeedScale = (globalAcc && globalAcc.puckSpeedScale) ? globalAcc.puckSpeedScale : 1.0;
+        const wallBounceScale = (globalAcc && globalAcc.wallBounceScale) ? globalAcc.wallBounceScale : 1.0;
+        const minCruiseSpeed = 355 * puckSpeedScale;
+        const maxWallSpeed = Math.max(995, 995 * puckSpeedScale);
+
+        for (let s = 0; s < steps; s++) {
+          if (Math.abs(this.puck.spin) > 1) {
+            this.puck.vx += this.puck.spin * subDt;
+            this.puck.spin *= Math.pow(0.95, subDt * 60);
+          }
+
+          this.puck.x += this.puck.vx * subDt;
+          this.puck.y += this.puck.vy * subDt;
+
+          const spd = Math.hypot(this.puck.vx, this.puck.vy);
+          if (spd < minCruiseSpeed && spd > 0.1) {
+            this.puck.vx = (this.puck.vx / spd) * minCruiseSpeed;
+            this.puck.vy = (this.puck.vy / spd) * minCruiseSpeed;
+          }
+          this.normalizePuckAngles();
+
+          // 四隅の角R（円弧バンパー）反射判定
+          this.resolveCornerArcBumpers();
+
+          // 左右ストレート壁反射
+          if (this.puck.x - this.puckRadius < m) {
+            this.puck.x = m + this.puckRadius;
+            this.puck.vx = Math.abs(this.puck.vx) * wallBounceScale;
+            this.puck.vy *= wallBounceScale;
+            this.clampPuckMaxSpeed(maxWallSpeed);
+            this.normalizePuckAngles();
+            if (wallBounceScale > 1) this.sfx.rubberBounce();
+            else this.sfx.hitWall();
+            this.spawnParticles(m, this.puck.y, '#00d2ff', 5);
+          } else if (this.puck.x + this.puckRadius > this.W - m) {
+            this.puck.x = this.W - m - this.puckRadius;
+            this.puck.vx = -Math.abs(this.puck.vx) * wallBounceScale;
+            this.puck.vy *= wallBounceScale;
+            this.clampPuckMaxSpeed(maxWallSpeed);
+            this.normalizePuckAngles();
+            if (wallBounceScale > 1) this.sfx.rubberBounce();
+            else this.sfx.hitWall();
+            this.spawnParticles(this.W - m, this.puck.y, '#00d2ff', 5);
+          }
+
+          // 上端（RED側ゴール判定 → BLUE得点）
+          if (this.puck.y - this.puckRadius < m) {
+            if (this.puck.x > goalLeft && this.puck.x < goalRight) {
+              if (this.puck.y < -this.puckRadius) {
+                this.handleGoal('BLUE');
+                return;
+              }
+            } else {
+              this.puck.y = m + this.puckRadius;
+              this.puck.vy = Math.abs(this.puck.vy) * wallBounceScale;
+              this.puck.vx *= wallBounceScale;
+              this.clampPuckMaxSpeed(maxWallSpeed);
+              this.normalizePuckAngles();
+              if (wallBounceScale > 1) this.sfx.rubberBounce();
+              else this.sfx.hitWall();
+              this.spawnParticles(this.puck.x, m, '#ff3b5c', 5);
+            }
+          }
+
+          // 下端（BLUE側ゴール判定 → RED得点）
+          if (this.puck.y + this.puckRadius > this.H - m) {
+            if (this.puck.x > goalLeft && this.puck.x < goalRight) {
+              if (this.puck.y > this.H + this.puckRadius) {
+                this.handleGoal('RED');
+                return;
+              }
+            } else {
+              this.puck.y = this.H - m - this.puckRadius;
+              this.puck.vy = -Math.abs(this.puck.vy) * wallBounceScale;
+              this.puck.vx *= wallBounceScale;
+              this.clampPuckMaxSpeed(maxWallSpeed);
+              this.normalizePuckAngles();
+              if (wallBounceScale > 1) this.sfx.rubberBounce();
+              else this.sfx.hitWall();
+              this.spawnParticles(this.puck.x, this.H - m, '#00d2ff', 5);
+            }
+          }
+        }
+      }
+
+      clampPuckMaxSpeed(maxSpd) {
+        const spd = Math.hypot(this.puck.vx, this.puck.vy);
+        if (spd > maxSpd) {
+          this.puck.vx = (this.puck.vx / spd) * maxSpd;
+          this.puck.vy = (this.puck.vy / spd) * maxSpd;
+        }
+      }
+
+      handleGoal(scorer) {
+        this.sfx.goal();
+        this.shakeTime = 0.35;
+        const goalColor = scorer === 'RED' ? '#ff3b5c' : '#00d2ff';
+        this.spawnParticles(this.puck.x, scorer === 'RED' ? this.H - 10 : 10, goalColor, 34);
+
+        if (scorer === 'RED') {
+          this.redScore = 1;
+        } else {
+          this.blueScore = 1;
+        }
+        this.updateTopUI();
+
+        this.state = 'HITSTOP';
+        this.hitstopTimer = 0.45;
+        this.pendingOutcome = scorer;
+      }
+
+      finishMatch(outcome) {
+        this.state = 'RESULT';
+
+        const banner = document.getElementById('overlay-banner');
+        const title = document.getElementById('overlay-title');
+        const sub = document.getElementById('overlay-sub');
+        const bonusPill = document.getElementById('streak-bonus-pill');
+        const xPostBtn = document.getElementById('x-post-btn');
+
+        banner.classList.remove('warning-theme');
+        document.getElementById('warning-header').classList.add('hidden');
+        document.getElementById('warning-double-pill').classList.add('hidden');
+        bonusPill.classList.add('hidden');
+
+        xPostBtn.style.display = 'none';
+
+        if (outcome === 'DRAW') {
+          this.sfx.draw();
+          title.textContent = 'TIME UP - DRAW';
+          title.style.color = '#e2e8f0';
+          sub.innerHTML = `<span style="color:#cbd5e1;">引き分け！ コイン変動なし・連勝記録維持</span>`;
+        } else {
+          const isHit = this.currentBetSide === outcome;
+          const winReward = this.isDoubleMatch ? 4 : 2;
+          const losePenalty = this.isDoubleMatch ? 2 : 1;
+          const doubleTag = this.isDoubleMatch ? '【DOUBLE MATCH】' : '';
+
+          title.textContent = `${outcome} WINS!`;
+          title.style.color = outcome === 'RED' ? 'var(--red-neon)' : 'var(--blue-neon)';
+
+          if (isHit) {
+            this.coins += winReward;
+            this.currentStreak += 1;
+
+            if (this.currentStreak > this.bestStreak) {
+              this.bestStreak = this.currentStreak;
+              this.saveBestStreak(this.bestStreak);
+            }
+
+            // 5連勝で+5コイン、10連勝刻み（10, 20, 30...）で毎回+50コイン
+            let bonusCoins = 0;
+            if (this.currentStreak > 0 && this.currentStreak % 10 === 0) {
+              bonusCoins = 50;
+            } else if (this.currentStreak === 5) {
+              bonusCoins = 5;
+            }
+
+            if (bonusCoins > 0) {
+              this.coins += bonusCoins;
+              this.sfx.streakMilestone();
+              bonusPill.textContent = `🔥 ${this.currentStreak}連勝達成ボーナス！ +${bonusCoins} COINS`;
+              bonusPill.classList.remove('hidden');
+            } else {
+              this.sfx.win();
+            }
+
+            sub.innerHTML = `<span style="color:#fbbf24;">🎉 ${doubleTag}予想的中！ +${winReward} COINS（現在${this.currentStreak}連勝中）</span>`;
+
+            const isMilestone = this.currentStreak === 5 || (this.currentStreak > 0 && this.currentStreak % 10 === 0);
+            const btnLabel = isMilestone
+              ? `𝕏 ${this.currentStreak}連勝達成をポスト`
+              : `𝕏 今${this.currentStreak}連勝中をポスト`;
+            xPostBtn.querySelector('span').textContent = btnLabel;
+            xPostBtn.style.display = 'flex';
+          } else {
+            this.coins = Math.max(0, this.coins - losePenalty);
+            this.currentStreak = 0;
+            this.sfx.lose();
+            if (this.coins <= 0) {
+              sub.innerHTML = `<span style="color:#fca5a5;">💀 GAME OVER（コインが0枚になりました）</span>`;
+            } else {
+              sub.innerHTML = `<span style="color:#fca5a5;">😢 ${doubleTag}予想ハズレ… -${losePenalty} COINS</span>`;
+            }
+            xPostBtn.style.display = 'none';
+          }
+        }
+
+        this.updateTopUI();
+
+        banner.classList.add('active');
+        document.getElementById('ui-match').classList.add('hidden');
+        document.getElementById('ui-result').classList.remove('hidden');
+      }
+
+      render() {
+        const ctx = this.ctx;
+        const cw = this.canvas.width;
+        const ch = this.canvas.height;
+
+        ctx.save();
+        ctx.clearRect(0, 0, cw, ch);
+
+        const scale = Math.min(cw / this.W, ch / this.H);
+        const offsetX = (cw - this.W * scale) / 2;
+        const offsetY = (ch - this.H * scale) / 2;
+
+        let shakeX = 0;
+        let shakeY = 0;
+        if (this.shakeTime > 0) {
+          const mag = this.shakeTime * 22;
+          shakeX = (Math.random() - 0.5) * mag;
+          shakeY = (Math.random() - 0.5) * mag;
+        }
+
+        ctx.translate(offsetX + shakeX, offsetY + shakeY);
+        ctx.scale(scale, scale);
+
+        const bgGrad = ctx.createLinearGradient(0, 0, 0, this.H);
+        bgGrad.addColorStop(0, '#160914');
+        bgGrad.addColorStop(0.5, '#060b12');
+        bgGrad.addColorStop(1, '#071422');
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, this.W, this.H);
+
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(8, this.H / 2);
+        ctx.lineTo(this.W - 8, this.H / 2);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(this.W / 2, this.H / 2, 50, 0, Math.PI * 2);
+        ctx.stroke();
+
+        const m = this.wallMargin;
+        const R = this.cornerRadius;
+        const goalLeft = (this.W - this.goalWidth) / 2;
+        const goalRight = (this.W + this.goalWidth) / 2;
+        const globalAcc = this.getGlobalAccident();
+        const isRubberTable = globalAcc && globalAcc.id === 'RUBBER_TABLE';
+
+        ctx.strokeStyle = isRubberTable ? '#f59e0b' : '#ff3b5c';
+        ctx.lineWidth = isRubberTable ? 6 : 4;
+        ctx.shadowColor = isRubberTable ? '#f59e0b' : '#ff3b5c';
+        ctx.shadowBlur = isRubberTable ? 16 : 10;
+
+        ctx.beginPath();
+        ctx.moveTo(goalLeft, m);
+        ctx.lineTo(m + R, m);
+        ctx.arcTo(m, m, m, m + R, R);
+        ctx.lineTo(m, this.H / 2 - 2);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(goalRight, m);
+        ctx.lineTo(this.W - m - R, m);
+        ctx.arcTo(this.W - m, m, this.W - m, m + R, R);
+        ctx.lineTo(this.W - m, this.H / 2 - 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = isRubberTable ? '#f59e0b' : '#00d2ff';
+        ctx.shadowColor = isRubberTable ? '#f59e0b' : '#00d2ff';
+
+        ctx.beginPath();
+        ctx.moveTo(goalLeft, this.H - m);
+        ctx.lineTo(m + R, this.H - m);
+        ctx.arcTo(m, this.H - m, m, this.H - m - R, R);
+        ctx.lineTo(m, this.H / 2 + 2);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(goalRight, this.H - m);
+        ctx.lineTo(this.W - m - R, this.H - m);
+        ctx.arcTo(this.W - m, this.H - m, this.W - m, this.H - m - R, R);
+        ctx.lineTo(this.W - m, this.H / 2 + 2);
+        ctx.stroke();
+
+        ctx.shadowBlur = 0;
+
+        ctx.setLineDash([6, 6]);
+        ctx.strokeStyle = 'rgba(255, 59, 92, 0.55)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(goalLeft, m);
+        ctx.lineTo(goalRight, m);
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(0, 210, 255, 0.55)';
+        ctx.beginPath();
+        ctx.moveTo(goalLeft, this.H - m);
+        ctx.lineTo(goalRight, this.H - m);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        for (let i = 0; i < this.puck.trail.length; i++) {
+          const t = this.puck.trail[i];
+          const ratio = (i + 1) / this.puck.trail.length;
+          ctx.fillStyle = `rgba(251, 191, 36, ${ratio * 0.28})`;
+          ctx.beginPath();
+          ctx.arc(t.x, t.y, this.puckRadius * ratio * 0.9, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        const drawSideMallets = (side, color, glow) => {
+          const mallets = this.getActiveMallets(side);
+          const acc = this.getSideAccident(side);
+          const hasAcc = Boolean(acc);
+
+          for (const ml of mallets) {
+            ctx.save();
+            if (hasAcc) {
+              ctx.strokeStyle = '#fbbf24';
+              ctx.lineWidth = acc.id === 'RUBBER_MALLET' ? 3.5 : 2;
+              ctx.setLineDash([4, 4]);
+              ctx.beginPath();
+              ctx.arc(ml.x, ml.y, ml.radius + 5, 0, Math.PI * 2);
+              ctx.stroke();
+              ctx.setLineDash([]);
+            }
+
+            ctx.shadowColor = glow;
+            ctx.shadowBlur = 16;
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            ctx.arc(ml.x, ml.y, ml.radius, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.shadowBlur = 0;
+            ctx.fillStyle = '#060b12';
+            ctx.beginPath();
+            ctx.arc(ml.x, ml.y, ml.radius * 0.58, 0, Math.PI * 2);
+            ctx.fill();
+
+            if (acc && acc.isSpin) {
+              ctx.strokeStyle = '#fbbf24';
+              ctx.lineWidth = 2.5;
+              for (let k = 0; k < 3; k++) {
+                const a = this.spinAngle + (k * Math.PI * 2) / 3;
+                ctx.beginPath();
+                ctx.moveTo(ml.x + Math.cos(a) * 4, ml.y + Math.sin(a) * 4);
+                ctx.lineTo(ml.x + Math.cos(a) * (ml.radius * 0.9), ml.y + Math.sin(a) * (ml.radius * 0.9));
+                ctx.stroke();
+              }
+            }
+
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(ml.x, ml.y, ml.radius * 0.24, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+        };
+
+        drawSideMallets('RED', '#ff3b5c', 'rgba(255, 59, 92, 0.85)');
+        drawSideMallets('BLUE', '#00d2ff', 'rgba(0, 210, 255, 0.85)');
+
+        if (this.state !== 'HITSTOP') {
+          ctx.save();
+          const isHeavy = globalAcc && globalAcc.id === 'PUCK_HEAVY';
+          ctx.shadowColor = isHeavy ? '#94a3b8' : '#fbbf24';
+          ctx.shadowBlur = 14;
+          ctx.fillStyle = isHeavy ? '#cbd5e1' : '#fef08a';
+          ctx.beginPath();
+          ctx.arc(this.puck.x, this.puck.y, this.puckRadius, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.lineWidth = 2.5;
+          ctx.strokeStyle = isHeavy ? '#475569' : '#f59e0b';
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        for (const p of this.particles) {
+          ctx.globalAlpha = Math.max(0, p.life);
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+
+        ctx.restore();
+      }
+
+      loop(now) {
+        const rawDt = Math.min(0.05, (now - this.lastTime) / 1000);
+        this.lastTime = now;
+
+        const dt = rawDt * this.speedMultiplier;
+        this.stepPhysics(dt, rawDt);
+        this.render();
+
+        requestAnimationFrame((t) => this.loop(t));
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      new NeonAirHockeyGame();
+    });
+  </script>
+</body>
+</html>
+```
